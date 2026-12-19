@@ -1,0 +1,43 @@
+name: Extract build
+"on":
+  push:
+    branches: [main]
+    paths: ['*.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract ZIP to root
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "No zip found"; exit 0; fi
+          for z in "${zips[@]}"; do
+            rm -rf .extract_tmp && mkdir .extract_tmp
+            unzip -o "$z" -d .extract_tmp
+            rm -rf .extract_tmp/__MACOSX
+            src=.extract_tmp
+            if [ ! -f "$src/index.html" ]; then
+              found=$(find .extract_tmp -name index.html -print | awk -F/ '{print NF, $0}' | sort -n | head -1 | cut -d' ' -f2- || true)
+              if [ -n "$found" ]; then src=$(dirname "$found"); fi
+            fi
+            echo "Copying from $src"
+            cp -a "$src"/. .
+            rm -rf .extract_tmp
+            rm -f "$z"
+          done
+          ls -la
+          test -f index.html
+      - name: Commit extracted files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "Extract build ZIP to root" && git push; fi
